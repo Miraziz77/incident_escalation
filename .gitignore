@@ -1,0 +1,30 @@
+# Секреты - НИКОГДА не коммитить
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Django
+django_admin/db.sqlite3
+django_admin/staticfiles/
+
+# Тесты/кэш
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# ОС
+.DS_Store
+Thumbs.db

@@ -1,0 +1,109 @@
+name: Tests
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+        branches: [main]
+
+jobs:
+    test-alert-service:
+        runs-on: ubuntu-latest
+
+        services:
+            postgres:
+                image: postgres:16
+                env:
+                    POSTGRES_PASSWORD: postgres
+                    POSTGRES_DB: incident_escalation_test
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd pg_isready
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 5
+
+            redis:
+                image: redis:7
+                ports:
+                    - 6379:6379
+                options: >-
+                    --health-cmd "redis-cli ping"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 5
+
+            rabbitmq:
+                image: rabbitmq:3-management
+                ports:
+                    - 5672:5672
+                options: >-
+                    --health-cmd "rabbitmq-diagnostics ping"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
+
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Set up Python
+              uses: actions/setup-python@v5
+              with:
+                  python-version: '3.12'
+
+            - name: Install dependencies
+              working-directory: alert_service
+              run: |
+                  pip install -r requirements.txt
+                  pip install pytest httpx
+
+            - name: Run tests
+              working-directory: alert_service
+              env:
+                  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/incident_escalation_test
+                  CELERY_BROKER_URL: amqp://guest:guest@localhost:5672/%2F
+                  CELERY_BACKEND_URL: redis://localhost:6379/4
+                  ESCALATION_TIMEOUT_SECONDS: 300
+              run: pytest tests/ -v
+
+    test-django-admin:
+        runs-on: ubuntu-latest
+
+        services:
+            postgres:
+                image: postgres:16
+                env:
+                    POSTGRES_PASSWORD: postgres
+                    POSTGRES_DB: incident_escalation
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd pg_isready
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 5
+
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Set up Python
+              uses: actions/setup-python@v5
+              with:
+                  python-version: '3.12'
+
+            - name: Install dependencies
+              working-directory: django_admin
+              run: pip install -r requirements.txt
+
+            - name: Run tests
+              working-directory: django_admin
+              env:
+                  SECRET_KEY: ci-test-secret-key
+                  DEBUG: 'False'
+                  DB_NAME: incident_escalation
+                  DB_USER: postgres
+                  DB_PASSWORD: postgres
+                  DB_HOST: localhost
+                  DB_PORT: 5432
+              run: python manage.py test oncall -v 2
